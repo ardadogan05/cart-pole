@@ -10,6 +10,8 @@ const positionValue = document.getElementById("position-value")
 const positionEstimate = document.getElementById("position-estimate")
 const forceValue = document.getElementById("force-value")
 const statusValue = document.getElementById("status-value")
+const statusDot = document.getElementById("status-dot")
+const themeToggle = document.getElementById("theme-toggle")
 const timeValue = document.getElementById("time-value")
 const controllerToggle = document.getElementById("controller-toggle")
 const controllerState = document.getElementById("controller-state")
@@ -129,9 +131,9 @@ function setHardwareControls(enabled) {
 function updateConnectionDisplay(connected, label) {
     if (!connectionState || !connectionDot || !connectButton) return
 
-    connectionState.textContent = label
+    connectionState.textContent = label ? label.charAt(0).toUpperCase() + label.slice(1) : ""
     connectionDot.classList.toggle("connected", connected)
-    connectButton.textContent = connected ? "disconnect" : "connect esp32"
+    connectButton.textContent = connected ? "Disconnect" : "Connect ESP32"
 }
 
 async function readEsp32Data(generation) {
@@ -331,16 +333,73 @@ function getTheme() {
     const styles = getComputedStyle(document.documentElement)
 
     return {
+        panel: styles.getPropertyValue("--panel").trim(),
+        tint: styles.getPropertyValue("--tint").trim(),
+        line: styles.getPropertyValue("--line").trim(),
+        dot: styles.getPropertyValue("--dot").trim(),
         text: styles.getPropertyValue("--text").trim(),
         muted: styles.getPropertyValue("--muted").trim(),
-        line: styles.getPropertyValue("--line").trim(),
-        surface: styles.getPropertyValue("--surface").trim(),
-        surfaceRaised: styles.getPropertyValue("--surface-raised").trim(),
-        green: styles.getPropertyValue("--green").trim(),
-        purple: styles.getPropertyValue("--purple").trim(),
-        orange: styles.getPropertyValue("--orange").trim(),
-        red: styles.getPropertyValue("--red").trim()
+        copper: styles.getPropertyValue("--copper").trim(),
+        teal: styles.getPropertyValue("--teal").trim(),
+        stone: styles.getPropertyValue("--stone").trim(),
+        band: styles.getPropertyValue("--band").trim(),
+        cartFill: styles.getPropertyValue("--cart-fill").trim(),
+        cartStroke: styles.getPropertyValue("--cart-stroke").trim(),
+        rail: styles.getPropertyValue("--rail").trim(),
+        stable: styles.getPropertyValue("--stable").trim(),
+        settling: styles.getPropertyValue("--settling").trim(),
+        falling: styles.getPropertyValue("--falling").trim()
     }
+}
+
+function getEffectiveTheme() {
+    const explicit = document.documentElement.dataset.theme
+    if (explicit === "dark" || explicit === "light") return explicit
+    return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"
+}
+
+function syncThemeToggleLabel() {
+    if (!themeToggle) return
+    const active = getEffectiveTheme()
+    themeToggle.textContent = active === "dark" ? "Light" : "Dark"
+}
+
+function initTheme() {
+    const params = new URLSearchParams(window.location.search)
+    const queryTheme = params.get("theme")
+    let saved = null
+    try {
+        saved = localStorage.getItem("cartpole-theme")
+    } catch (_) {
+        saved = null
+    }
+
+    if (queryTheme === "light" || queryTheme === "dark") {
+        document.documentElement.dataset.theme = queryTheme
+    } else if (saved === "light" || saved === "dark") {
+        document.documentElement.dataset.theme = saved
+    }
+
+    syncThemeToggleLabel()
+
+    if (themeToggle) {
+        themeToggle.addEventListener("click", () => {
+            const next = getEffectiveTheme() === "dark" ? "light" : "dark"
+            document.documentElement.dataset.theme = next
+            try {
+                localStorage.setItem("cartpole-theme", next)
+            } catch (_) {}
+            syncThemeToggleLabel()
+            drawSimulation()
+            drawChart()
+        })
+    }
+
+    window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
+        syncThemeToggleLabel()
+        drawSimulation()
+        drawChart()
+    })
 }
 
 function lqrControl(x) {
@@ -496,8 +555,8 @@ function resetSimulation() {
     accumulator = 0
     history = []
     running = !isEsp32 || serialConnected
-    pauseButton.textContent = "pause"
-    pausedLabel.textContent = running ? "paused" : "waiting for esp32"
+    pauseButton.textContent = "Pause"
+    pausedLabel.textContent = running ? "Paused" : "Waiting for ESP32"
     pausedLabel.classList.toggle("hidden", running)
     updateReadouts()
 }
@@ -580,75 +639,80 @@ function drawSimulation() {
 
     simContext.clearRect(0, 0, width, height)
 
+    //subtle micro-dot engineering matrix
+    simContext.fillStyle = theme.dot
+    for (let x = 20; x < width; x += 22) {
+        for (let y = 18; y < height; y += 22) {
+            simContext.fillRect(x, y, 1.2, 1.2)
+        }
+    }
+
     //center reference
     simContext.save()
     simContext.strokeStyle = theme.line
-    simContext.setLineDash([4, 7])
+    simContext.lineWidth = 1
+    simContext.setLineDash([4, 5])
     simContext.beginPath()
-    simContext.moveTo(width / 2, 24)
-    simContext.lineTo(width / 2, railY + 28)
+    simContext.moveTo(width / 2, 18)
+    simContext.lineTo(width / 2, railY + 20)
     simContext.stroke()
     simContext.restore()
 
-    //track
-    simContext.strokeStyle = theme.muted
-    simContext.lineWidth = 2
+    //track rail and end-stops
+    simContext.strokeStyle = theme.rail
+    simContext.lineWidth = 1.75
     simContext.beginPath()
     simContext.moveTo(horizontalMargin, railY)
     simContext.lineTo(width - horizontalMargin, railY)
     simContext.stroke()
 
+    for (const stopX of [horizontalMargin, width - horizontalMargin]) {
+        simContext.beginPath()
+        simContext.moveTo(stopX, railY - 8)
+        simContext.lineTo(stopX, railY + 8)
+        simContext.stroke()
+    }
+
     simContext.strokeStyle = theme.line
     simContext.lineWidth = 1
 
-    for (let x = horizontalMargin; x <= width - horizontalMargin; x += pixelsPerMeter * 0.2) {
+    for (let x = horizontalMargin + pixelsPerMeter * 0.2; x < width - horizontalMargin - 2; x += pixelsPerMeter * 0.2) {
         simContext.beginPath()
-        simContext.moveTo(x, railY + 7)
-        simContext.lineTo(x, railY + 14)
+        simContext.moveTo(x, railY + 5)
+        simContext.lineTo(x, railY + 11)
         simContext.stroke()
     }
 
     //kalman estimate shown behind the hidden true system
     simContext.save()
-    simContext.strokeStyle = theme.purple
-    simContext.fillStyle = theme.purple
-    simContext.globalAlpha = 0.72
-    simContext.lineWidth = 3
-    simContext.setLineDash([7, 6])
+    simContext.strokeStyle = theme.copper
+    simContext.fillStyle = theme.copper
+    simContext.globalAlpha = 0.85
+    simContext.lineWidth = 2.5
+    simContext.setLineDash([7, 5])
     simContext.beginPath()
     simContext.moveTo(estimateCartX, pivotY)
     simContext.lineTo(estimatePoleEndX, estimatePoleEndY)
     simContext.stroke()
     simContext.setLineDash([])
     simContext.beginPath()
-    simContext.arc(estimatePoleEndX, estimatePoleEndY, 5, 0, Math.PI * 2)
+    simContext.arc(estimatePoleEndX, estimatePoleEndY, 4.5, 0, Math.PI * 2)
     simContext.fill()
     simContext.restore()
 
     //force arrow
-    const forceScale = clamp(width * 0.012, 7, 13)
+    const forceScale = clamp(width * 0.011, 7, 12)
     drawArrow(
         simContext,
         cartX,
         cartX + plantForce * forceScale,
-        pivotY + cartHeight * 0.45,
-        externalForce === 0 ? theme.green : theme.orange
+        pivotY + cartHeight * 0.5,
+        externalForce === 0 ? theme.teal : theme.falling
     )
-
-    //pole glow
-    simContext.save()
-    simContext.strokeStyle = theme.green
-    simContext.lineWidth = 13
-    simContext.globalAlpha = 0.08
-    simContext.beginPath()
-    simContext.moveTo(cartX, pivotY)
-    simContext.lineTo(poleEndX, poleEndY)
-    simContext.stroke()
-    simContext.restore()
 
     //pole
     simContext.strokeStyle = theme.text
-    simContext.lineWidth = 7
+    simContext.lineWidth = 6
     simContext.lineCap = "round"
     simContext.beginPath()
     simContext.moveTo(cartX, pivotY)
@@ -656,14 +720,14 @@ function drawSimulation() {
     simContext.stroke()
 
     //top mass
-    simContext.fillStyle = theme.green
+    simContext.fillStyle = theme.copper
     simContext.beginPath()
-    simContext.arc(poleEndX, poleEndY, 8, 0, Math.PI * 2)
+    simContext.arc(poleEndX, poleEndY, 7, 0, Math.PI * 2)
     simContext.fill()
 
     //cart
-    simContext.fillStyle = theme.surfaceRaised
-    simContext.strokeStyle = theme.muted
+    simContext.fillStyle = theme.cartFill
+    simContext.strokeStyle = theme.cartStroke
     simContext.lineWidth = 1.5
     roundRect(
         simContext,
@@ -671,43 +735,43 @@ function drawSimulation() {
         pivotY,
         cartWidth,
         cartHeight,
-        7
+        5
     )
     simContext.fill()
     simContext.stroke()
 
     //pivot
-    simContext.fillStyle = theme.green
+    simContext.fillStyle = theme.copper
     simContext.beginPath()
-    simContext.arc(cartX, pivotY, 7, 0, Math.PI * 2)
+    simContext.arc(cartX, pivotY, 5.5, 0, Math.PI * 2)
     simContext.fill()
 
     //wheels
     const wheelY = pivotY + cartHeight + wheelRadius * 0.3
 
     for (const wheelX of [cartX - cartWidth * 0.3, cartX + cartWidth * 0.3]) {
-        simContext.fillStyle = theme.surface
-        simContext.strokeStyle = theme.muted
-        simContext.lineWidth = 2
+        simContext.fillStyle = theme.panel
+        simContext.strokeStyle = theme.cartStroke
+        simContext.lineWidth = 1.8
         simContext.beginPath()
         simContext.arc(wheelX, wheelY, wheelRadius, 0, Math.PI * 2)
         simContext.fill()
         simContext.stroke()
-        simContext.fillStyle = theme.muted
+        simContext.fillStyle = theme.cartStroke
         simContext.beginPath()
-        simContext.arc(wheelX, wheelY, 2.5, 0, Math.PI * 2)
+        simContext.arc(wheelX, wheelY, 2.2, 0, Math.PI * 2)
         simContext.fill()
     }
 
     //out of range marker
     if (Math.abs(state[0]) > 2.4) {
-        simContext.fillStyle = theme.red
-        simContext.font = "11px DM Mono"
+        simContext.fillStyle = theme.falling
+        simContext.font = "11px 'DM Mono', ui-monospace, monospace"
         simContext.textAlign = state[0] > 0 ? "right" : "left"
         simContext.fillText(
-            "cart outside track",
-            state[0] > 0 ? width - 18 : 18,
-            52
+            "Cart outside track",
+            state[0] > 0 ? width - 16 : 16,
+            40
         )
     }
 }
@@ -717,7 +781,7 @@ function drawChart() {
     const width = bounds.width
     const height = bounds.height
     const theme = getTheme()
-    const padding = { top: 16, right: 48, bottom: 23, left: 38 }
+    const padding = { top: 14, right: 50, bottom: 22, left: 42 }
     const plotWidth = width - padding.left - padding.right
     const plotHeight = height - padding.top - padding.bottom
     const largestAngle = history.reduce((largest, point) => Math.max(
@@ -726,20 +790,35 @@ function drawChart() {
         Math.abs(point.estimateAngle),
         Math.abs(point.measurementAngle)
     ), 0)
-    const angleLimit = Math.max(20, Math.min(50, Math.ceil(largestAngle / 10) * 10))
+    const angleLimit = Math.max(10, Math.min(50, Math.ceil(largestAngle / 10) * 10))
+
+    function anglePosition(angle) {
+        return padding.top + (1 - (clamp(angle, -angleLimit, angleLimit) + angleLimit) / (2 * angleLimit)) * plotHeight
+    }
+
+    function forcePosition(force) {
+        return padding.top + (1 - (clamp(force, -uMax, uMax) + uMax) / (2 * uMax)) * plotHeight
+    }
 
     chartContext.clearRect(0, 0, width, height)
-    chartContext.font = "10px DM Mono"
+    chartContext.font = "11px 'DM Mono', ui-monospace, monospace"
     chartContext.textBaseline = "middle"
+
+    //subtle ±5° settling target band
+    const bandTop = anglePosition(5)
+    const bandBottom = anglePosition(-5)
+    chartContext.fillStyle = theme.band
+    chartContext.fillRect(padding.left, bandTop, plotWidth, bandBottom - bandTop)
 
     //grid and labels
     for (let i = 0; i <= 4; i++) {
         const y = padding.top + plotHeight * i / 4
         const angleTick = angleLimit - i * angleLimit / 2
         const forceTick = uMax - i * uMax / 2
+        const isZero = i === 2
 
-        chartContext.strokeStyle = theme.line
-        chartContext.lineWidth = 1
+        chartContext.strokeStyle = isZero ? theme.stone : theme.line
+        chartContext.lineWidth = isZero ? 1 : 0.75
         chartContext.beginPath()
         chartContext.moveTo(padding.left, y)
         chartContext.lineTo(width - padding.right, y)
@@ -755,7 +834,7 @@ function drawChart() {
     if (history.length < 2) {
         chartContext.fillStyle = theme.muted
         chartContext.textAlign = "center"
-        chartContext.fillText("collecting response data", width / 2, height / 2)
+        chartContext.fillText("Collecting response data", width / 2, height / 2)
         return
     }
 
@@ -765,14 +844,6 @@ function drawChart() {
 
     function xPosition(time) {
         return padding.left + ((time - oldestTime) / timeRange) * plotWidth
-    }
-
-    function anglePosition(angle) {
-        return padding.top + (1 - (clamp(angle, -angleLimit, angleLimit) + angleLimit) / (2 * angleLimit)) * plotHeight
-    }
-
-    function forcePosition(force) {
-        return padding.top + (1 - (clamp(force, -uMax, uMax) + uMax) / (2 * uMax)) * plotHeight
     }
 
     function drawSeries(getY, color, lineWidth, dash = [], opacity = 1) {
@@ -800,24 +871,24 @@ function drawChart() {
     }
 
     //force uses its own right hand scale and stays behind the angle traces
-    drawSeries(point => forcePosition(point.force), theme.orange, 1.25, [3, 4], 0.7)
+    drawSeries(point => forcePosition(point.force), theme.teal, 1.4, [3, 4], 0.85)
 
     //raw noisy angle measurement dots
     chartContext.save()
-    chartContext.fillStyle = theme.muted
-    chartContext.globalAlpha = 0.5
+    chartContext.fillStyle = theme.stone
+    chartContext.globalAlpha = 0.65
 
     history.forEach(point => {
         chartContext.beginPath()
-        chartContext.arc(xPosition(point.time), anglePosition(point.measurementAngle), 1.3, 0, Math.PI * 2)
+        chartContext.arc(xPosition(point.time), anglePosition(point.measurementAngle), 1.35, 0, Math.PI * 2)
         chartContext.fill()
     })
 
     chartContext.restore()
 
-    //soft actual reference underneath with kalman estimate clearly on top
-    drawSeries(point => anglePosition(point.angle), theme.green, 4, [], 0.55)
-    drawSeries(point => anglePosition(point.estimateAngle), theme.purple, 2.5, [7, 5])
+    //actual reference with kalman estimate clearly on top
+    drawSeries(point => anglePosition(point.angle), theme.text, 2.2, [], 0.92)
+    drawSeries(point => anglePosition(point.estimateAngle), theme.copper, 1.8, [6, 4])
 
     chartContext.fillStyle = theme.muted
     chartContext.textAlign = "left"
@@ -829,32 +900,37 @@ function drawChart() {
 function updateReadouts() {
     const angle = radiansToDegrees(state[2])
     const absoluteAngle = Math.abs(angle)
-    const estimateName = isEsp32 ? "esp32" : "kalman"
+    const estimateName = isEsp32 ? "ESP32" : "Kalman"
 
     angleValue.textContent = `${angle.toFixed(2)}°`
     angleEstimate.textContent = `${estimateName} ${radiansToDegrees(xHat[2]).toFixed(2)}°`
     positionValue.textContent = `${state[0].toFixed(3)} m`
     positionEstimate.textContent = `${estimateName} ${xHat[0].toFixed(3)} m`
     forceValue.textContent = `${controlForce.toFixed(2)} N`
-    timeValue.textContent = `t ${simulationTime.toFixed(2)} s`
+    timeValue.textContent = `t = ${simulationTime.toFixed(2)} s`
 
     statusValue.className = "status"
+    if (statusDot) statusDot.className = "status-dot"
 
     if (isEsp32 && !serialConnected) {
-        statusValue.textContent = "waiting"
+        statusValue.textContent = "Waiting"
         statusValue.classList.add("waiting")
+        if (statusDot) statusDot.classList.add("waiting")
         return
     }
 
     if (absoluteAngle < 0.5 && Math.abs(state[3]) < 0.08) {
-        statusValue.textContent = "stable"
+        statusValue.textContent = "Stable"
         statusValue.classList.add("stable")
+        if (statusDot) statusDot.classList.add("stable")
     } else if (absoluteAngle < 20) {
-        statusValue.textContent = "settling"
+        statusValue.textContent = "Settling"
         statusValue.classList.add("settling")
+        if (statusDot) statusDot.classList.add("settling")
     } else {
-        statusValue.textContent = "falling"
+        statusValue.textContent = "Falling"
         statusValue.classList.add("falling")
+        if (statusDot) statusDot.classList.add("falling")
     }
 }
 
@@ -878,13 +954,13 @@ function animate(currentFrame) {
 }
 
 controllerToggle.addEventListener("change", () => {
-    controllerState.textContent = controllerToggle.checked ? "on" : "off"
-    controllerState.style.color = controllerToggle.checked ? "var(--green)" : "var(--red)"
+    controllerState.textContent = controllerToggle.checked ? "ON" : "OFF"
+    controllerState.style.color = controllerToggle.checked ? "var(--stable)" : "var(--falling)"
 })
 
 pauseButton.addEventListener("click", () => {
     running = !running
-    pauseButton.textContent = running ? "pause" : "resume"
+    pauseButton.textContent = running ? "Pause" : "Resume"
     pausedLabel.classList.toggle("hidden", running)
 })
 
@@ -920,14 +996,33 @@ window.addEventListener("resize", () => {
     drawChart()
 })
 
+initTheme()
+
+const startParams = new URLSearchParams(window.location.search)
+const startAngle = Number(startParams.get("angle"))
+if (startParams.has("angle") && Number.isFinite(startAngle)) {
+    const clampedAngle = clamp(startAngle, Number(angleInput.min), Number(angleInput.max))
+    angleInput.value = String(clampedAngle)
+    resetAngleValue.textContent = `${clampedAngle}°`
+}
+
 resetSimulation()
+
+const startAdvance = Number(startParams.get("advance"))
+if (!isEsp32 && startParams.has("advance") && Number.isFinite(startAdvance) && startAdvance > 0) {
+    const steps = Math.min(2000, Math.round(startAdvance / dt))
+    for (let i = 0; i < steps; i++) {
+        stepSimulation()
+    }
+    updateReadouts()
+}
 
 if (isEsp32) {
     setHardwareControls(false)
-    updateConnectionDisplay(false, "disconnected")
+    updateConnectionDisplay(false, "Disconnected")
 
     if (!("serial" in navigator)) {
-        setSerialMessage("web serial is not supported here · use chrome or edge on localhost", true)
+        setSerialMessage("Web Serial is not supported here. Use Chrome or Edge on localhost.", true)
         connectButton.disabled = true
     }
 }
