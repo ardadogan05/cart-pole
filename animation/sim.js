@@ -70,6 +70,7 @@ let externalForce = 0
 let pushTime = 0
 let simulationTime = 0
 let running = true
+let fallen = false
 let speed = 1
 let uMax = Number(forceInput.value)
 let accumulator = 0
@@ -173,6 +174,23 @@ async function readEsp32Data(generation) {
     return null
 }
 
+//past 60 degrees or the end of the track the motor turns off and the run stops
+function stopIfFallen() {
+    if (Math.abs(state[2]) <= degreesToRadians(60) && Math.abs(state[0]) <= 2.4) return
+
+    fallen = true
+    running = false
+    controlForce = 0
+    plantForce = 0
+    externalForce = 0
+    pushTime = 0
+    pauseButton.disabled = true
+    pushLeft.disabled = true
+    pushRight.disabled = true
+    pausedLabel.textContent = isEsp32 ? "Fallen, press Restart run" : "Fallen, press Reset"
+    pausedLabel.classList.remove("hidden")
+}
+
 async function hardwareStep(generation) {
     measurement = [
         state[0] + randomNormal() * positionStd,
@@ -218,6 +236,8 @@ async function hardwareStep(generation) {
     while (history.length > 0 && simulationTime - history[0].time > 10) {
         history.shift()
     }
+
+    stopIfFallen()
 }
 
 async function runHardwareLoop(generation) {
@@ -539,6 +559,8 @@ function stepSimulation() {
     while (history.length > 0 && simulationTime - history[0].time > 10) {
         history.shift()
     }
+
+    stopIfFallen()
 }
 
 function resetSimulation() {
@@ -555,6 +577,12 @@ function resetSimulation() {
     accumulator = 0
     history = []
     running = !isEsp32 || serialConnected
+    fallen = false
+    if (!isEsp32) {
+        pauseButton.disabled = false
+        pushLeft.disabled = false
+        pushRight.disabled = false
+    }
     pauseButton.textContent = "Pause"
     pausedLabel.textContent = running ? "Paused" : "Waiting for ESP32"
     pausedLabel.classList.toggle("hidden", running)
@@ -919,7 +947,11 @@ function updateReadouts() {
         return
     }
 
-    if (absoluteAngle < 0.5 && Math.abs(state[3]) < 0.08) {
+    if (fallen) {
+        statusValue.textContent = "Fallen"
+        statusValue.classList.add("falling")
+        if (statusDot) statusDot.classList.add("falling")
+    } else if (absoluteAngle < 0.5 && Math.abs(state[3]) < 0.08) {
         statusValue.textContent = "Stable"
         statusValue.classList.add("stable")
         if (statusDot) statusDot.classList.add("stable")
@@ -941,7 +973,7 @@ function animate(currentFrame) {
     if (running && !isEsp32) {
         accumulator += elapsed * speed
 
-        while (accumulator >= dt) {
+        while (running && accumulator >= dt) {
             stepSimulation()
             accumulator -= dt
         }
@@ -1011,7 +1043,7 @@ resetSimulation()
 const startAdvance = Number(startParams.get("advance"))
 if (!isEsp32 && startParams.has("advance") && Number.isFinite(startAdvance) && startAdvance > 0) {
     const steps = Math.min(2000, Math.round(startAdvance / dt))
-    for (let i = 0; i < steps; i++) {
+    for (let i = 0; i < steps && !fallen; i++) {
         stepSimulation()
     }
     updateReadouts()

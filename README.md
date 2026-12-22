@@ -256,6 +256,10 @@ animation/
     software and esp32 hil browser visualizations
 ```
 
+## Safety cutoff
+
+If the pole passes 60° or the cart passes 2.4 m from the center, the force is set to zero. The Python HIL script and the browser views also stop the run. The firmware line for this has not been tested on an ESP32 board yet. The 37.5 degree recovery under Results was recorded before the cutoff. It needs about 2.8 m of cart travel, so it now stops at the end of the track.
+
 ## Limitations
 
 - LQR is a local stabilizing controller around the upright equilibrium and there is no swing-up controller

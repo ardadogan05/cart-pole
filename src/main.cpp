@@ -99,6 +99,7 @@ void loop()
                 kalmanStep(x_hat, P, u_prev, y);
                 float u = -(K * x_hat)(0);
                 u = constrain(u, -u_max, u_max);
+                if (fabsf(y(1)) > 1.05f || fabsf(y(0)) > 2.4f) u = 0.0f; // fallen or off track
                 u_prev = u;
 
                 Serial.print("DATA,");

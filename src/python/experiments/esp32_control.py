@@ -82,6 +82,13 @@ for i in range(N):
     x += x_dot * dt
     t += dt
 
+    if abs(x[2]) > np.deg2rad(60) or abs(x[0]) > 2.4:
+        print("Fallen or off track, stopping")
+        N = i + 1
+        x_list, t_list, u_list = x_list[:N], t_list[:N], u_list[:N]
+        x_hat_list, y_list = x_hat_list[:N], y_list[:N]
+        break
+
 ser.close()
 
 plt.figure()
